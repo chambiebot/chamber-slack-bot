@@ -1,4 +1,4 @@
-"""Slash command handlers."""
+"""Slash command handlers for Chamber Slack Bot."""
 
 from .status import handle_status
 from .jobs import handle_jobs

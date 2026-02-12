@@ -1,34 +1,51 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "chamber-slack-bot"
-version = "0.1.0"
-description = "Slack bot for Chamber GPU infrastructure management"
+version = "0.2.0"
+description = "Slack bot for Chamber GPU infrastructure alerts and management"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [
     {name = "Chamber Team", email = "support@usechamber.io"}
 ]
-keywords = ["slack", "gpu", "kubernetes", "chamber", "infrastructure"]
+keywords = ["slack", "gpu", "kubernetes", "chamber", "infrastructure", "alerts"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+    "slack-bolt>=1.18.0",
+    "slack-sdk>=3.26.0",
+    "pydantic>=2.5.0",
+    "pydantic-settings>=2.1.0",
+    "python-dotenv>=1.0.0",
+    "aiosqlite>=0.19.0",
+    "httpx>=0.26.0",
 ]
 
-[tool.black]
-line-length = 100
-target-version = ['py311']
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-mock>=3.12.0",
+]
 
-[tool.ruff]
-line-length = 100
-target-version = "py311"
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+addopts = "-v --strict-markers --tb=short"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
