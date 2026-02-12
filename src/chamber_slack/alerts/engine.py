@@ -10,7 +10,10 @@ from .cost_warning import CostWarningChecker
 from .daily_digest import DailyDigestGenerator
 from .gpu_idle import GPUIdleChecker
 from .job_completion import JobCompletionChecker
+from .nvlink_errors import NVLinkErrorChecker
 from .oom import OOMChecker
+from .thermal_throttle import ThermalThrottleChecker
+from .training_stalled import TrainingStalledChecker
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +30,9 @@ class AlertEngine:
         self.oom_checker = OOMChecker(chamber_client)
         self.job_checker = JobCompletionChecker(chamber_client)
         self.cost_checker = CostWarningChecker(chamber_client)
+        self.thermal_checker = ThermalThrottleChecker(chamber_client)
+        self.nvlink_checker = NVLinkErrorChecker(chamber_client)
+        self.stalled_checker = TrainingStalledChecker(chamber_client)
         self.digest_generator = DailyDigestGenerator(chamber_client)
 
         self._running = False
@@ -83,6 +89,15 @@ class AlertEngine:
 
         if config.get("cost_alerts_enabled", True):
             alerts.extend(await self.cost_checker.check(config))
+
+        if config.get("thermal_throttle_alerts_enabled", True):
+            alerts.extend(await self.thermal_checker.check(config))
+
+        if config.get("nvlink_error_alerts_enabled", True):
+            alerts.extend(await self.nvlink_checker.check(config))
+
+        if config.get("training_stalled_alerts_enabled", True):
+            alerts.extend(await self.stalled_checker.check(config))
 
         # Log every alert to the database
         for alert in alerts:

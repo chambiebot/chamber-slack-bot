@@ -318,6 +318,30 @@ def format_alert_config_message(config: Dict[str, Any]) -> List[Dict[str, Any]]:
         "text": {"type": "mrkdwn", "text": f"*Failure Alerts:* {_toggle(fail_on)}"},
     })
 
+    # Thermal throttle
+    thermal_on = config.get("thermal_throttle_alerts_enabled", True)
+    thermal_temp = config.get("thermal_throttle_temp_celsius", 85)
+    blocks.append({
+        "type": "section",
+        "text": {"type": "mrkdwn", "text": f"*Thermal Throttle Alerts:* {_toggle(thermal_on)}\nTrigger when GPU temp >= {thermal_temp}C"},
+    })
+
+    # NVLink errors
+    nvlink_on = config.get("nvlink_error_alerts_enabled", True)
+    nvlink_thresh = config.get("nvlink_error_threshold", 100)
+    blocks.append({
+        "type": "section",
+        "text": {"type": "mrkdwn", "text": f"*NVLink Error Alerts:* {_toggle(nvlink_on)}\nTrigger when error count >= {nvlink_thresh}"},
+    })
+
+    # Training stalled
+    stall_on = config.get("training_stalled_alerts_enabled", True)
+    stall_min = config.get("training_stall_threshold_minutes", 30)
+    blocks.append({
+        "type": "section",
+        "text": {"type": "mrkdwn", "text": f"*Training Stalled Alerts:* {_toggle(stall_on)}\nTrigger after {stall_min} min without progress"},
+    })
+
     # Digest
     digest_on = config.get("digest_enabled", True)
     digest_sched = config.get("digest_schedule", "daily")
@@ -476,6 +500,319 @@ def format_daily_digest(
     return blocks
 
 
+def format_thermal_throttle_alert(event: Dict) -> List[Dict[str, Any]]:
+    """Format a GPU thermal throttle alert notification."""
+    temp = event.get("temperature_celsius", "?")
+    temp_bar = _temperature_bar(temp if isinstance(temp, (int, float)) else 0)
+    return [
+        {
+            "type": "header",
+            "text": {"type": "plain_text", "text": "Thermal Alert: GPU Throttling", "emoji": True},
+        },
+        {
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": (
+                    f":fire: *GPU thermal throttle detected*\n"
+                    f"Temperature: {temp_bar} {temp}C\n"
+                    f"Clock reduced by {event.get('clock_reduction_percent', '?')}% ({event.get('throttle_reason', 'unknown')})"
+                ),
+            },
+        },
+        {
+            "type": "section",
+            "fields": [
+                {"type": "mrkdwn", "text": f"*Node:*\n`{event.get('node_id', 'N/A')}`"},
+                {"type": "mrkdwn", "text": f"*GPU Index:*\n{event.get('gpu_index', 'N/A')}"},
+                {"type": "mrkdwn", "text": f"*GPU Type:*\n{event.get('gpu_type', 'N/A')}"},
+                {"type": "mrkdwn", "text": f"*Cluster:*\n{event.get('cluster', 'N/A')}"},
+                {"type": "mrkdwn", "text": f"*Affected Job:*\n`{event.get('affected_job', 'N/A')}`"},
+            ],
+        },
+        {
+            "type": "context",
+            "elements": [{"type": "mrkdwn", "text": f"Timestamp: {event.get('timestamp', 'N/A')}"}],
+        },
+    ]
+
+
+def format_nvlink_error_alert(event: Dict) -> List[Dict[str, Any]]:
+    """Format an NVLink error alert notification."""
+    error_count = event.get("error_count", 0)
+    severity_emoji = ":rotating_light:" if error_count >= 10000 else ":warning:"
+    return [
+        {
+            "type": "header",
+            "text": {"type": "plain_text", "text": "NVLink Alert: Interconnect Errors", "emoji": True},
+        },
+        {
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": (
+                    f"{severity_emoji} *NVLink errors detected between GPUs*\n"
+                    f"Error type: `{event.get('error_type', 'unknown')}` | Count: *{error_count:,}*"
+                ),
+            },
+        },
+        {
+            "type": "section",
+            "fields": [
+                {"type": "mrkdwn", "text": f"*Node:*\n`{event.get('node_id', 'N/A')}`"},
+                {"type": "mrkdwn", "text": f"*GPU Pair:*\n{event.get('gpu_pair', 'N/A')}"},
+                {"type": "mrkdwn", "text": f"*Cluster:*\n{event.get('cluster', 'N/A')}"},
+                {"type": "mrkdwn", "text": f"*Affected Job:*\n`{event.get('affected_job', 'N/A')}`"},
+            ],
+        },
+        {
+            "type": "context",
+            "elements": [
+                {"type": "mrkdwn", "text": f"Timestamp: {event.get('timestamp', 'N/A')}  |  High NVLink errors may cause training slowdowns or data corruption"},
+            ],
+        },
+    ]
+
+
+def format_training_stalled_alert(details: Dict) -> List[Dict[str, Any]]:
+    """Format a training stalled alert notification."""
+    steps_done = details.get("steps_completed", 0)
+    steps_total = details.get("steps_total", 0)
+    progress_pct = (steps_done / steps_total * 100) if steps_total > 0 else 0
+    bar = _progress_bar(progress_pct)
+
+    return [
+        {
+            "type": "header",
+            "text": {"type": "plain_text", "text": "Training Alert: Job Stalled", "emoji": True},
+        },
+        {
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": (
+                    f":warning: *Training job appears stalled*\n"
+                    f"Job `{details.get('job_name', 'unknown')}` has stopped making progress\n"
+                    f"Reason: {details.get('stall_reasons', 'unknown')}"
+                ),
+            },
+        },
+        {
+            "type": "section",
+            "fields": [
+                {"type": "mrkdwn", "text": f"*Job ID:*\n`{details.get('job_id', 'N/A')}`"},
+                {"type": "mrkdwn", "text": f"*Cluster:*\n{details.get('cluster', 'N/A')}"},
+                {"type": "mrkdwn", "text": f"*User:*\n{details.get('user', 'N/A')}"},
+                {"type": "mrkdwn", "text": f"*GPUs:*\n{details.get('gpus_allocated', 'N/A')}"},
+            ],
+        },
+        {
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": (
+                    f"*Progress:* {bar} {progress_pct:.1f}% ({steps_done:,}/{steps_total:,} steps)\n"
+                    f"*Throughput:* {details.get('steps_per_minute', 0)} steps/min\n"
+                    f"*Current Loss:* {details.get('current_loss', 'N/A')}"
+                ),
+            },
+        },
+    ]
+
+
+def format_gpu_dashboard(
+    clusters: List[GPUUtilization],
+    health: List[ClusterHealth],
+    jobs: List[Job],
+    cost: CostMetrics,
+) -> List[Dict[str, Any]]:
+    """Format a rich GPU infrastructure dashboard as Slack Block Kit blocks."""
+    total_gpus = sum(c.total_gpus for c in clusters)
+    total_allocated = sum(c.allocated_gpus for c in clusters)
+    total_utilized = sum(c.utilized_gpus for c in clusters)
+    total_idle = sum(c.idle_gpus for c in clusters)
+    avg_util = (total_utilized / total_allocated * 100) if total_allocated > 0 else 0
+
+    running_jobs = [j for j in jobs if j.status == "running"]
+    pending_jobs = [j for j in jobs if j.status == "pending"]
+    failed_jobs = [j for j in jobs if j.status in ("failed", "oom_killed")]
+
+    health_map = {h.cluster_name: h for h in health}
+    healthy_count = sum(1 for h in health if h.status == "healthy")
+    degraded_count = sum(1 for h in health if h.status == "degraded")
+
+    # Overall health indicator
+    if degraded_count == 0 and not failed_jobs:
+        overall_emoji, overall_text = ":large_green_circle:", "All Systems Operational"
+    elif degraded_count > 0 or failed_jobs:
+        overall_emoji, overall_text = ":large_yellow_circle:", "Degraded Performance"
+    else:
+        overall_emoji, overall_text = ":red_circle:", "Issues Detected"
+
+    blocks: List[Dict[str, Any]] = [
+        {
+            "type": "header",
+            "text": {"type": "plain_text", "text": "Chamber GPU Dashboard", "emoji": True},
+        },
+        {
+            "type": "context",
+            "elements": [
+                {"type": "mrkdwn", "text": f"{overall_emoji} {overall_text}  |  {datetime.now().strftime('%Y-%m-%d %H:%M UTC')}  |  Powered by Chamber"},
+            ],
+        },
+        {"type": "divider"},
+        # ---- GPU Fleet Overview ----
+        {
+            "type": "section",
+            "text": {"type": "mrkdwn", "text": "*:gpu: GPU Fleet Overview*"},
+        },
+        {
+            "type": "section",
+            "fields": [
+                {"type": "mrkdwn", "text": f"*Total GPUs:*\n{total_gpus}"},
+                {"type": "mrkdwn", "text": f"*Allocated:*\n{total_allocated} ({total_allocated / total_gpus * 100:.0f}%)"},
+                {"type": "mrkdwn", "text": f"*Active:*\n{_utilization_bar(avg_util)} {avg_util:.1f}%"},
+                {"type": "mrkdwn", "text": f"*Idle:*\n{total_idle}" + (" :warning:" if total_idle > 5 else " :white_check_mark:")},
+            ],
+        },
+        {"type": "divider"},
+    ]
+
+    # ---- Per-Cluster Breakdown ----
+    for cluster in clusters:
+        h = health_map.get(cluster.cluster_name)
+        health_emoji = ":large_green_circle:"
+        if h:
+            health_emoji = {
+                "healthy": ":large_green_circle:",
+                "degraded": ":large_yellow_circle:",
+                "unhealthy": ":red_circle:",
+            }.get(h.status, ":white_circle:")
+
+        util_emoji = _utilization_emoji(cluster.utilization_percent)
+        bar = _utilization_bar(cluster.utilization_percent)
+        idle_str = f":warning: {cluster.idle_gpus} idle" if cluster.idle_gpus > 0 else ":white_check_mark: none idle"
+
+        cluster_text = (
+            f"{health_emoji} *{cluster.cluster_name}*  |  {cluster.gpu_type}\n"
+            f"Utilization: {bar} {cluster.utilization_percent:.1f}%\n"
+            f"GPUs: {cluster.utilized_gpus}/{cluster.allocated_gpus}/{cluster.total_gpus} (active/alloc/total)  |  {idle_str}"
+        )
+
+        if h and h.status != "healthy":
+            cluster_text += f"\n:information_source: {h.unhealthy_nodes} unhealthy node(s), {h.pending_pods} pending pod(s)"
+
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": cluster_text}})
+
+    blocks.append({"type": "divider"})
+
+    # ---- Training Jobs ----
+    blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "*:rocket: Training Jobs*"}})
+    blocks.append(
+        {
+            "type": "section",
+            "fields": [
+                {"type": "mrkdwn", "text": f"*Running:*\n{len(running_jobs)}"},
+                {"type": "mrkdwn", "text": f"*Pending:*\n{len(pending_jobs)}"},
+                {"type": "mrkdwn", "text": f"*Failed/OOM:*\n{len(failed_jobs)}" + (" :x:" if failed_jobs else "")},
+                {"type": "mrkdwn", "text": f"*GPUs in use:*\n{sum(j.gpus_allocated for j in running_jobs)}"},
+            ],
+        }
+    )
+
+    # Top running jobs
+    for job in running_jobs[:3]:
+        bar = _progress_bar(job.progress_percent)
+        eta = _format_eta(job.estimated_completion)
+        blocks.append(
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": (
+                        f":arrow_forward: *{job.name}*  |  {job.gpus_allocated}x {job.gpu_type}\n"
+                        f"{bar} {job.progress_percent:.1f}%{eta}  |  {job.user}"
+                    ),
+                },
+            }
+        )
+
+    blocks.append({"type": "divider"})
+
+    # ---- Cost Summary ----
+    pct = cost.budget_used_percent
+    cost_emoji = ":large_green_circle:" if pct < 80 else (":large_yellow_circle:" if pct < 90 else ":red_circle:")
+    blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "*:moneybag: Cost Summary*"}})
+    blocks.append(
+        {
+            "type": "section",
+            "fields": [
+                {"type": "mrkdwn", "text": f"*MTD Spend:*\n${cost.current_spend:,.2f}"},
+                {"type": "mrkdwn", "text": f"*Budget:*\n{cost_emoji} {_utilization_bar(pct)} {pct:.1f}%"},
+                {"type": "mrkdwn", "text": f"*Forecast:*\n${cost.forecast_month_end:,.2f}"},
+                {"type": "mrkdwn", "text": f"*Trend:*\n{_trend_emoji(cost.spend_trend)} {cost.spend_trend}"},
+            ],
+        }
+    )
+
+    # Footer
+    blocks.append({"type": "divider"})
+    blocks.append(
+        {
+            "type": "context",
+            "elements": [
+                {"type": "mrkdwn", "text": "Chamber GPU Dashboard  |  usechamber.io  |  `/chamber status` for details"},
+            ],
+        }
+    )
+
+    return blocks
+
+
+def format_node_detail_dashboard(cluster: GPUUtilization) -> List[Dict[str, Any]]:
+    """Format per-node GPU details for a single cluster."""
+    blocks: List[Dict[str, Any]] = [
+        {
+            "type": "header",
+            "text": {"type": "plain_text", "text": f"Node Details: {cluster.cluster_name}", "emoji": True},
+        },
+        {
+            "type": "context",
+            "elements": [
+                {"type": "mrkdwn", "text": f"{cluster.gpu_type}  |  {cluster.total_gpus} GPUs  |  {datetime.now().strftime('%H:%M UTC')}"},
+            ],
+        },
+        {"type": "divider"},
+    ]
+
+    for node in cluster.nodes:
+        util_bar = _utilization_bar(node.utilization_percent)
+        mem_bar = _utilization_bar(node.memory_used_percent)
+        temp_bar = _temperature_bar(node.temperature_celsius)
+
+        idle_tag = "  :zzz: IDLE" if node.utilization_percent < 20 else ""
+        hot_tag = "  :fire: HOT" if node.temperature_celsius >= 85 else ""
+        job_str = f"`{node.assigned_job}`" if node.assigned_job else "_unassigned_"
+
+        blocks.append(
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": (
+                        f"*{node.node_id}* ({node.gpu_type} {node.gpu_memory_gb}GB){idle_tag}{hot_tag}\n"
+                        f"Util: {util_bar} {node.utilization_percent:.0f}%  |  "
+                        f"Mem: {mem_bar} {node.memory_used_percent:.0f}%\n"
+                        f"Temp: {temp_bar} {node.temperature_celsius}C  |  "
+                        f"Power: {node.power_watts}W  |  Job: {job_str}"
+                    ),
+                },
+            }
+        )
+
+    return blocks
+
+
 def format_error_message(error_message: str) -> List[Dict[str, Any]]:
     """Format an error message as Slack blocks."""
     return [{"type": "section", "text": {"type": "mrkdwn", "text": f":x: *Error:* {error_message}"}}]
@@ -528,6 +865,14 @@ def _format_eta(est: Optional[datetime]) -> str:
 
 def _toggle(value: bool) -> str:
     return ":white_check_mark: Enabled" if value else ":no_entry_sign: Disabled"
+
+
+def _temperature_bar(celsius: float, max_temp: int = 100) -> str:
+    """Visual bar for temperature (0-max_temp)."""
+    pct = min(celsius / max_temp * 100, 100)
+    length = 6
+    filled = int(pct / 100 * length)
+    return f"`{'█' * filled}{'░' * (length - filled)}`"
 
 
 def _trend_emoji(trend: str) -> str:

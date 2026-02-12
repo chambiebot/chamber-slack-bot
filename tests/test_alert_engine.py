@@ -53,6 +53,9 @@ async def test_engine_respects_disabled_checks(engine):
     await engine.alert_config.set_config("oom_alerts_enabled", "false")
     await engine.alert_config.set_config("job_completion_alerts_enabled", "false")
     await engine.alert_config.set_config("cost_alerts_enabled", "false")
+    await engine.alert_config.set_config("thermal_throttle_alerts_enabled", "false")
+    await engine.alert_config.set_config("nvlink_error_alerts_enabled", "false")
+    await engine.alert_config.set_config("training_stalled_alerts_enabled", "false")
 
     alerts = await engine.check_now()
     assert alerts == []

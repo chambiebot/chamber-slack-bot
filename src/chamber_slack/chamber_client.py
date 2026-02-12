@@ -282,6 +282,98 @@ class ChamberClient:
             },
         ]
 
+    async def get_thermal_events(self, hours: int = 24) -> List[Dict]:
+        """Get recent GPU thermal throttle events."""
+        now = datetime.now()
+        return [
+            {
+                "node_id": "prod-us-west-2-node-03",
+                "gpu_index": 2,
+                "gpu_type": "H100",
+                "temperature_celsius": 92,
+                "throttle_reason": "thermal_slowdown",
+                "clock_reduction_percent": 25,
+                "cluster": "prod-us-west-2",
+                "timestamp": (now - timedelta(hours=1)).isoformat(),
+                "affected_job": "job_001",
+            },
+            {
+                "node_id": "train-us-east-1-node-07",
+                "gpu_index": 0,
+                "gpu_type": "A100",
+                "temperature_celsius": 89,
+                "throttle_reason": "power_brake",
+                "clock_reduction_percent": 15,
+                "cluster": "train-us-east-1",
+                "timestamp": (now - timedelta(hours=4)).isoformat(),
+                "affected_job": "job_003",
+            },
+        ]
+
+    async def get_nvlink_errors(self, hours: int = 24) -> List[Dict]:
+        """Get recent NVLink/interconnect error events."""
+        now = datetime.now()
+        return [
+            {
+                "node_id": "train-us-east-1-node-12",
+                "gpu_pair": "GPU0-GPU1",
+                "error_type": "replay_count",
+                "error_count": 1247,
+                "cluster": "train-us-east-1",
+                "timestamp": (now - timedelta(hours=2)).isoformat(),
+                "severity": "warning",
+                "affected_job": "job_008",
+            },
+        ]
+
+    async def get_training_metrics(self) -> List[Dict]:
+        """Get training progress metrics for running jobs."""
+        now = datetime.now()
+        return [
+            {
+                "job_id": "job_001",
+                "job_name": "llama-3.1-70b-finetune",
+                "cluster": "prod-us-west-2",
+                "user": "ml-team",
+                "loss": 2.31,
+                "loss_history": [2.45, 2.42, 2.40, 2.38, 2.35, 2.33, 2.31],
+                "steps_completed": 4500,
+                "steps_total": 10000,
+                "steps_per_minute": 8.2,
+                "last_checkpoint": (now - timedelta(minutes=15)).isoformat(),
+                "last_log_update": (now - timedelta(minutes=2)).isoformat(),
+                "gpus_allocated": 16,
+            },
+            {
+                "job_id": "job_003",
+                "job_name": "rl-policy-training",
+                "cluster": "train-us-east-1",
+                "user": "robotics-team",
+                "loss": 0.85,
+                "loss_history": [0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85],
+                "steps_completed": 8200,
+                "steps_total": 9000,
+                "steps_per_minute": 0.0,
+                "last_checkpoint": (now - timedelta(hours=1)).isoformat(),
+                "last_log_update": (now - timedelta(minutes=45)).isoformat(),
+                "gpus_allocated": 4,
+            },
+            {
+                "job_id": "job_008",
+                "job_name": "stable-diffusion-finetune",
+                "cluster": "train-us-east-1",
+                "user": "vision-team",
+                "loss": 0.12,
+                "loss_history": [0.18, 0.16, 0.15, 0.14, 0.13, 0.12, 0.12],
+                "steps_completed": 3200,
+                "steps_total": 7000,
+                "steps_per_minute": 5.4,
+                "last_checkpoint": (now - timedelta(minutes=30)).isoformat(),
+                "last_log_update": (now - timedelta(minutes=1)).isoformat(),
+                "gpus_allocated": 4,
+            },
+        ]
+
     async def get_utilization_history(self, hours: int = 24) -> List[Dict]:
         """Get historical utilization data."""
         history = []

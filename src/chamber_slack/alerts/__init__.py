@@ -11,6 +11,9 @@ from .oom import OOMChecker
 from .job_completion import JobCompletionChecker
 from .cost_warning import CostWarningChecker
 from .daily_digest import DailyDigestGenerator
+from .thermal_throttle import ThermalThrottleChecker
+from .nvlink_errors import NVLinkErrorChecker
+from .training_stalled import TrainingStalledChecker
 
 __all__ = [
     "AlertConfig",
@@ -20,4 +23,7 @@ __all__ = [
     "JobCompletionChecker",
     "CostWarningChecker",
     "DailyDigestGenerator",
+    "ThermalThrottleChecker",
+    "NVLinkErrorChecker",
+    "TrainingStalledChecker",
 ]
